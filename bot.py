@@ -7,9 +7,9 @@ from telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes, Callb
 # ---------------- CONFIG ----------------
 BOT_TOKEN = "8335385877:AAFtL0x8596BmDvBHe4IpaOLDHEfBKUx2-Q"
 FIREBASE_DB_URL = "https://pixelfrog-5eddd-default-rtdb.firebaseio.com"
-REFERRAL_EARNING_AMOUNT = 100
+REFERRAL_COMMISSION = 0.05   # 5% commission
 DAILY_BONUS = 100
-MIN_WITHDRAW = 10000
+MIN_WITHDRAW = 20000
 BOT_USERNAME = "PXFCoinBot"
 
 BANNER_URL = "https://i.postimg.cc/13QCPsD1/Chat-GPT-Image-Aug-21-2025-08-15-37-AM-640x360.png"
@@ -65,16 +65,16 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     else:
         update_user(chat_id, {"username": update.effective_user.username or update.effective_user.first_name})
 
-    # Referral bonus
+    # Referral commission (no fixed 100 coin, only 5%)
     if referred_by and referred_by != chat_id and not user.get("referredBy"):
         ref_user = get_user(referred_by)
         if ref_user:
+            # যখন নতুন ইউজার আসবে, referrer-এর commission তখন calculate হবে তার activity থেকে
             update_user(referred_by, {
-                "balance": ref_user.get("balance", 0) + REFERRAL_EARNING_AMOUNT,
                 "referrals": ref_user.get("referrals", 0) + 1
             })
             update_user(chat_id, {"referredBy": referred_by})
-            await context.bot.send_message(ref_user["chatId"], f"🚀 You earned {REFERRAL_EARNING_AMOUNT} PXF! New user @{user['username']} joined.")
+            await context.bot.send_message(ref_user["chatId"], f"🚀 New user @{user['username']} joined using your link. You’ll earn 5% from their earnings!")
 
     # Welcome message with buttons
     keyboard = [
@@ -92,7 +92,6 @@ async def main_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
     keyboard = [
         [InlineKeyboardButton("👤 Profile", callback_data="profile")],
         [InlineKeyboardButton("💸 Withdraw", callback_data="withdraw")],
-        
         [InlineKeyboardButton("📣 Refer", callback_data="refer")],
         [InlineKeyboardButton("🏆 Leaderboard", callback_data="leaderboard")]
     ]
@@ -128,22 +127,8 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             keyboard = [[InlineKeyboardButton("🔙 Back", callback_data="main_menu")]]
             await query.message.edit_text(text, reply_markup=InlineKeyboardMarkup(keyboard))
 
-    elif data == "history":
-        history = withdrawals_ref.order_by_child("chatId").equal_to(chat_id).get() or {}
-        if not history:
-            msg = "📜 No withdrawal history found."
-        else:
-            msg = "📜 Withdraw History:\n\n"
-            # Sort history by timestamp descending
-            sorted_history = sorted(history.values(), key=lambda x: x["timestamp"], reverse=True)
-            for h in sorted_history[:10]:  # last 10 records
-                status_icon = "✅" if h["status"]=="COMPLETED" else "⏳"
-                msg += f"{status_icon} {h['amount']} PXF → {h['wallet']}\n"
-        keyboard = [[InlineKeyboardButton("🔙 Back", callback_data="main_menu")]]
-        await query.message.edit_text(msg, reply_markup=InlineKeyboardMarkup(keyboard))
-
     elif data == "refer":
-        text = f"📣 Invite friends and earn {REFERRAL_EARNING_AMOUNT} PXF!\nYour link: {referral_link(chat_id)}"
+        text = f"📣 Invite friends and earn 5% commission from their earnings!\nYour link: {referral_link(chat_id)}"
         keyboard = [[InlineKeyboardButton("🔙 Back", callback_data="main_menu")]]
         await query.message.edit_text(text, reply_markup=InlineKeyboardMarkup(keyboard))
 
