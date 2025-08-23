@@ -7,10 +7,11 @@ from telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes, Callb
 # ---------------- CONFIG ----------------
 BOT_TOKEN = "8335385877:AAFtL0x8596BmDvBHe4IpaOLDHEfBKUx2-Q"
 FIREBASE_DB_URL = "https://pixelfrog-5eddd-default-rtdb.firebaseio.com"
-REFERRAL_EARNING_AMOUNT = 100
+REFERRAL_EARNING_AMOUNT = 50
 DAILY_BONUS = 100
 MIN_WITHDRAW = 10000
 BOT_USERNAME = "PXFCoinBot"
+
 BANNER_URL = "https://i.postimg.cc/13QCPsD1/Chat-GPT-Image-Aug-21-2025-08-15-37-AM-640x360.png"
 
 # ---------------- FIREBASE INIT ----------------
@@ -36,6 +37,12 @@ def get_top_users(limit=10):
     all_users = users_ref.get() or {}
     sorted_users = sorted(all_users.values(), key=lambda x: x.get("balance", 0), reverse=True)
     return sorted_users[:limit]
+
+def daily_bonus():
+    top3 = get_top_users(3)
+    for user in top3:
+        new_balance = user.get("balance", 0) + DAILY_BONUS
+        update_user(user["chatId"], {"balance": new_balance})
 
 # ---------------- COMMANDS ----------------
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -67,7 +74,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "referrals": ref_user.get("referrals", 0) + 1
             })
             update_user(chat_id, {"referredBy": referred_by})
-            await context.bot.send_message(referred_by, f"🚀 You earned {REFERRAL_EARNING_AMOUNT} PXF! New user @{user['username']} joined.")
+            await context.bot.send_message(ref_user["chatId"], f"🚀 You earned {REFERRAL_EARNING_AMOUNT} PXF! New user @{user['username']} joined.")
 
     # Welcome message with buttons
     keyboard = [
@@ -96,8 +103,8 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     chat_id = str(query.message.chat.id)
-    data = query.data
     user = get_user(chat_id)
+    data = query.data
 
     if data == "main_menu":
         await main_menu(update, context)
@@ -117,29 +124,26 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not user.get("wallet"):
             await query.message.edit_text("❌ Please set your wallet first using /withdraw <wallet>")
         else:
-            text = (
-                f"💸 Withdraw\nCurrent Balance: {number_format(user.get('balance',0))} PXF\n"
-                f"Minimum Withdraw: {MIN_WITHDRAW} PXF\n\nSend /withdraw <amount> to withdraw."
-            )
+            text = f"💸 Withdraw\nCurrent Balance: {number_format(user.get('balance',0))} PXF\nMinimum Withdraw: {MIN_WITHDRAW} PXF\nSend /withdraw <amount> to withdraw."
             keyboard = [[InlineKeyboardButton("🔙 Back", callback_data="main_menu")]]
             await query.message.edit_text(text, reply_markup=InlineKeyboardMarkup(keyboard))
 
     elif data == "history":
-        # Fetch user withdraw history sorted by latest first
         history = withdrawals_ref.order_by_child("chatId").equal_to(chat_id).get() or {}
-        sorted_history = sorted(history.values(), key=lambda x: x['timestamp'], reverse=True)
-        if not sorted_history:
+        if not history:
             msg = "📜 No withdrawal history found."
         else:
-            msg = "📜 Your Withdraw History (latest 10):\n\n"
-            for h in sorted_history[:10]:
-                status_icon = "✅" if h['status'] == "COMPLETED" else "⌛"
-                msg += f"{status_icon} {h['amount']} PXF → {h['wallet']}\nStatus: {h['status']}\n\n"
+            msg = "📜 Withdraw History:\n\n"
+            # Sort history by timestamp descending
+            sorted_history = sorted(history.values(), key=lambda x: x["timestamp"], reverse=True)
+            for h in sorted_history[:10]:  # last 10 records
+                status_icon = "✅" if h["status"]=="COMPLETED" else "⏳"
+                msg += f"{status_icon} {h['amount']} PXF → {h['wallet']}\n"
         keyboard = [[InlineKeyboardButton("🔙 Back", callback_data="main_menu")]]
         await query.message.edit_text(msg, reply_markup=InlineKeyboardMarkup(keyboard))
 
     elif data == "refer":
-        text = f"📣 Invite friends and earn {REFERRAL_EARNING_AMOUNT} PXF!\nYour referral link:\n{referral_link(chat_id)}"
+        text = f"📣 Invite friends and earn {REFERRAL_EARNING_AMOUNT} PXF!\nYour link: {referral_link(chat_id)}"
         keyboard = [[InlineKeyboardButton("🔙 Back", callback_data="main_menu")]]
         await query.message.edit_text(text, reply_markup=InlineKeyboardMarkup(keyboard))
 
@@ -157,10 +161,8 @@ async def withdraw_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = get_user(chat_id)
     if not user:
         return await update.message.reply_text("❌ Please /start first.")
-
     if not context.args:
         return await update.message.reply_text("❌ Usage: /withdraw <wallet|amount>")
-
     arg = context.args[0]
 
     # Set wallet
@@ -181,6 +183,7 @@ async def withdraw_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not user.get("wallet"):
         return await update.message.reply_text("❌ Set wallet first using /withdraw <wallet>")
 
+    # Deduct balance & add withdrawal record
     update_user(chat_id, {"balance": user.get("balance",0)-amount, "lastWithdrawal": int(time.time()*1000)})
     wid = f"W_{chat_id}_{int(time.time())}"
     withdrawals_ref.child(wid).set({
@@ -213,4 +216,3 @@ app.add_handler(CallbackQueryHandler(button_handler))
 
 print("🚀 Pixel Frog Bot is running...")
 app.run_polling()
-
