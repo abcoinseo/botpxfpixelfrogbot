@@ -1,4 +1,4 @@
-time
+import time
 import firebase_admin
 from firebase_admin import credentials, db
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
@@ -216,3 +216,4 @@ app.add_handler(CallbackQueryHandler(button_handler))
 
 print("🚀 Pixel Frog Bot is running...")
 app.run_polling()
+
