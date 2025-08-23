@@ -85,7 +85,7 @@ async def main_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
     keyboard = [
         [InlineKeyboardButton("👤 Profile", callback_data="profile")],
         [InlineKeyboardButton("💸 Withdraw", callback_data="withdraw")],
-        [InlineKeyboardButton("📜 Withdraw History", callback_data="history")],
+        
         [InlineKeyboardButton("📣 Refer", callback_data="refer")],
         [InlineKeyboardButton("🏆 Leaderboard", callback_data="leaderboard")]
     ]
@@ -213,3 +213,4 @@ app.add_handler(CallbackQueryHandler(button_handler))
 
 print("🚀 Pixel Frog Bot is running...")
 app.run_polling()
+
